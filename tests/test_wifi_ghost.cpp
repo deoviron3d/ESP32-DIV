@@ -48,6 +48,7 @@ int main() {
   n = makeBeacon(frame, ap, true);
   assert(a.observe(frame, n, 6, -52, 4000));
   n = makeProbeRequest(frame, station);
+  assert(!a.observe(frame, 23, 11, -63, 5000));
   assert(a.observe(frame, n, 11, -63, 5000));
   s = a.snapshot(5000);
   assert(s.probeRequestFrames == 1 && s.beaconFrames == 4);
