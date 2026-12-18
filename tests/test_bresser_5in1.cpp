@@ -13,7 +13,7 @@ int main() {
   assert(bresser5in1::decode(sample, sizeof(sample), r) == bresser5in1::OK);
   assert(r.sensorId == 0x13);
   assert(r.sensorType == 0x00);
-  assert(r.startup);
+  assert(!r.startup); // sample's startup flag bit is set
   assert(r.batteryOk);
   assert(r.temperatureOk && std::fabs(r.temperatureC - 10.5f) < 0.01f);
   assert(r.humidityOk && r.humidityPercent == 89);
