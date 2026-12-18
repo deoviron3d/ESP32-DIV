@@ -119,7 +119,9 @@ class Tracker {
       const uint32_t silentMs = nowMs - e.lastSeenMs;
       // Channel hopping means occasional missed beacons are expected. Require
       // a long quiet period and very few sightings before flagging a candidate.
-      if (silentMs >= 5000u && e.frames <= 3u) ++out.transientCandidates;
+      const uint32_t observedSpanMs = e.lastSeenMs - e.firstSeenMs;
+      if (silentMs >= 5000u && e.frames <= 2u && observedSpanMs <= 1500u)
+        ++out.transientCandidates;
     }
     return out;
   }
