@@ -28,7 +28,8 @@ int main() {
   assert(bresser5in1::decode(bad, sizeof(bad), r) == bresser5in1::PARITY_ERROR);
 
   for (int i=0;i<26;++i) bad[i]=sample[i];
-  bad[13] ^= 0x01;
+  bad[14] ^= 0x01;
+  bad[1] ^= 0x01; // keep the inverse-byte redundancy valid
   assert(bresser5in1::decode(bad, sizeof(bad), r) == bresser5in1::CHECKSUM_ERROR);
 
   assert(bresser5in1::decode(sample, 25, r) == bresser5in1::INVALID);
