@@ -23,7 +23,7 @@ export const MAIN_MENU = [
   { label: 'About', icon: 'question' },
 ];
 
-/* WiFi submenu is paged: 8 items, 7 items, then 2 items. */
+/* WiFi submenu is paged: 8 items, 7 items, then 4 items. */
 export const WIFI_PAGES = [
   [
     'Packet Monitor',
@@ -36,7 +36,7 @@ export const WIFI_PAGES = [
     'Hidden SSID Revealer',
   ],
   ['WPS Scanner', 'ARP Scanner', 'Karma Attack', 'Fox Hunt', 'Channel Analyzer', 'Evil Twin Detect', 'Rogue AP Scanner'],
-  ['Station Tracker', 'Hash Export'],
+  ['Station Tracker', 'Hash Export', 'Ghost Detector', 'RF Activity Monitor'],
 ];
 
 export const BLUETOOTH_PAGES = [
