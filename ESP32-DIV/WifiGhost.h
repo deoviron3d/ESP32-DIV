@@ -137,7 +137,7 @@ class Tracker {
   Entry entries_[kCapacity]{};
 
   uint32_t hashAddress(const uint8_t* bssid) const {
-    // FNV-1a 64-bit with a random per-session seed. No raw hardware address
+    // FNV-1a 32-bit with a random per-session seed. No raw hardware address
     // leaves this function, and tokens are never persisted or logged.
     uint32_t h = 2166136261UL ^ salt_;
     for (size_t i = 0; i < 6; ++i) {
@@ -149,7 +149,7 @@ class Tracker {
     return h;
   }
 
-  Entry* findOrAllocate(uint64_t token, uint32_t nowMs) {
+  Entry* findOrAllocate(uint32_t token, uint32_t nowMs) {
     Entry* freeEntry = nullptr;
     Entry* oldest = nullptr;
     for (size_t i = 0; i < kCapacity; ++i) {
