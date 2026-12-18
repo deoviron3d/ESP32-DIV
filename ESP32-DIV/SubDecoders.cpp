@@ -100,7 +100,7 @@ bool initRadio() {
     ELECHOUSE_cc1101.setDeviation(57.136f);
     ELECHOUSE_cc1101.setRxBW(270.0f);
     ELECHOUSE_cc1101.setSyncWord(0xAA, 0x2D);
-    ELECHOUSE_cc1101.setSyncMode(3); // 30/32-bit sync qualifier for AA preamble + 2D sync
+    ELECHOUSE_cc1101.setSyncMode(2); // exact 16/16-bit AA 2D sync word
     ELECHOUSE_cc1101.setCrc(false);
     ELECHOUSE_cc1101.setLengthConfig(0); // fixed length
     ELECHOUSE_cc1101.setPacketLength(kBresser5In1PacketLength);
@@ -191,7 +191,7 @@ void setup(Kind k) {
   if (s_kind == TPMS) {
     tft.print("TST-507 OOK; checksum-verified");
   } else if (s_kind == WEATHER) {
-    tft.print("Bresser 5-in-1; parity + checksum");
+    tft.print("Bresser 5-in-1 EU 868.3; checksummed");
   } else {
     tft.print("Raw receive only; protocol unverified");
   }
