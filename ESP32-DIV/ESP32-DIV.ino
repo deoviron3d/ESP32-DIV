@@ -79,7 +79,7 @@ const char *submenu_items[NUM_SUBMENU_ITEMS] = {
     "Karma Attack",
     "Back to Main Menu"};
 
-// WiFi submenu uses three pages; page 3 holds passive analysis tools.
+// WiFi submenu uses three pages; page 3 holds passive, receive-only analysis tools.
 // Bottom row: icon | Main Menu                 Next/Prev Page | icon
 static constexpr int WIFI_PAGE0_FEATURES = 8;
 static constexpr int WIFI_PAGE1_FEATURES = 7;
