@@ -69,6 +69,8 @@ int main() {
   // Malformed IEs and non-management traffic are rejected.
   frame[0] = 0x08;
   assert(!a.observe(frame, n, 1, -80, 17000));
+  frame[0] = 0x81; // non-zero protocol version
+  assert(!a.observe(frame, n, 1, -80, 17000));
   frame[0] = 0x80;
   frame[36] = 0; frame[37] = 0xff;
   assert(!a.observe(frame, 38, 1, -80, 17000));
