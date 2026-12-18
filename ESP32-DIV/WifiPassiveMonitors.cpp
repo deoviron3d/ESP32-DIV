@@ -24,6 +24,8 @@ static uint32_t s_ghostLastDrawMs = 0;
 
 static volatile uint32_t s_rfFrameCount = 0;
 static volatile int32_t s_rfRssiSum = 0;
+static volatile int8_t s_rfLastRssi = -127;
+static volatile uint8_t s_rfLastChannel = 0;
 static uint16_t s_rfSamples[48]{};
 static uint8_t s_rfSampleHead = 0;
 static uint32_t s_rfLastSampleMs = 0;
@@ -99,6 +101,8 @@ static void rfActivityCallback(void* buffer, wifi_promiscuous_pkt_type_t type) {
   portENTER_CRITICAL(&s_monitorMux);
   if (s_rfFrameCount != UINT32_MAX) ++s_rfFrameCount;
   s_rfRssiSum += packet->rx_ctrl.rssi;
+  s_rfLastRssi = static_cast<int8_t>(packet->rx_ctrl.rssi);
+  s_rfLastChannel = static_cast<uint8_t>(packet->rx_ctrl.channel);
   portEXIT_CRITICAL(&s_monitorMux);
 }
 
@@ -296,6 +300,8 @@ void rfActivitySetup() {
   portENTER_CRITICAL(&s_monitorMux);
   s_rfFrameCount = 0;
   s_rfRssiSum = 0;
+  s_rfLastRssi = -127;
+  s_rfLastChannel = 0;
   portEXIT_CRITICAL(&s_monitorMux);
 
   if (!startPassiveCapture(rfActivityCallback)) {
