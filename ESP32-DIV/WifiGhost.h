@@ -46,7 +46,10 @@ class Tracker {
                int8_t rssi, uint32_t nowMs) {
     if (!frame || len < 2) return false;
     const uint8_t fc = frame[0];
-    if ((fc & 0x0c) != 0 || (frame[1] & 0x03) != 0) return false; // management, protocol v0
+    // Frame-control version is in bits 0..1 of byte 0. The ToDS/FromDS
+    // flags are in byte 1; management frames must not set either flag.
+    if ((fc & 0x03) != 0 || (fc & 0x0c) != 0 ||
+        (frame[1] & 0x03) != 0) return false;
     const uint8_t subtype = fc & 0xf0;
 
     if (subtype == 0x40) { // Probe Request: client-originated discovery, not an AP.
