@@ -1526,7 +1526,8 @@ function toolPreviewModel(name) {
   else if (/ir remote|universal controller|tv-b-gone|ir brute|macro sequencer|flipper raw|record/i.test(name)) type = 'ir';
   else if (/file|profile|saved|sd/i.test(name)) type = 'storage';
   else if (/brightness|theme|accent|calibrat|button checker|settings/i.test(name)) type = 'settings';
-  else if (/channel analyzer|spectrum/i.test(name)) type = 'spectrum';
+  else if (/ghost detector/i.test(name)) type = 'wifi-list';
+  else if (/rf activity monitor|channel analyzer|spectrum/i.test(name)) type = 'spectrum';
   // Don't misrender transmit/control tools as passive discovery lists just
   // because their names contain BLE or WiFi.
   else if (/jammer|spoofer|spammer|deauther|flood|sour apple|rubber ducky|flipper spam|inject/i.test(name)) type = 'action';
