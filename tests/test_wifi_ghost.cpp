@@ -41,11 +41,17 @@ int main() {
   assert(s.beaconFrames == 2 && s.hiddenApCount == 1 && s.trackedApCount == 1);
   assert(s.probeRequestFrames == 0);
 
+  // A repeatedly observed AP should not be marked transient merely because
+  // channel hopping creates a gap between beacon sightings.
+  n = makeBeacon(frame, ap, true);
+  assert(a.observe(frame, n, 6, -50, 3000));
+  n = makeBeacon(frame, ap, true);
+  assert(a.observe(frame, n, 6, -52, 4000));
   n = makeProbeRequest(frame, station);
-  assert(a.observe(frame, n, 11, -63, 3000));
-  s = a.snapshot(3000);
-  assert(s.probeRequestFrames == 1 && s.beaconFrames == 2);
-  assert(a.snapshot(9000).transientCandidates == 0); // two sightings, not a one-off
+  assert(a.observe(frame, n, 11, -63, 5000));
+  s = a.snapshot(5000);
+  assert(s.probeRequestFrames == 1 && s.beaconFrames == 4);
+  assert(a.snapshot(9000).transientCandidates == 0);
   assert(a.snapshot(7100).transientCandidates == 0);
 
   const uint8_t ap2[6] = {0x02,2,3,4,5,6};
