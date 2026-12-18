@@ -397,7 +397,8 @@ export function toolPreviewModel(name) {
   else if (/ir remote|universal controller|tv-b-gone|ir brute|macro sequencer|flipper raw|record/i.test(name)) type = 'ir';
   else if (/file|profile|saved|sd/i.test(name)) type = 'storage';
   else if (/brightness|theme|accent|calibrat|button checker|settings/i.test(name)) type = 'settings';
-  else if (/channel analyzer|spectrum/i.test(name)) type = 'spectrum';
+  else if (/ghost detector/i.test(name)) type = 'wifi-list';
+  else if (/rf activity monitor|channel analyzer|spectrum/i.test(name)) type = 'spectrum';
   // Don't misrender transmit/control tools as passive discovery lists just
   // because their names contain BLE or WiFi.
   else if (/jammer|spoofer|spammer|deauther|flood|sour apple|rubber ducky|flipper spam|inject/i.test(name)) type = 'action';
@@ -411,7 +412,7 @@ export function toolPreviewModel(name) {
     ports: 'TCP SCAN', 'wifi-setup': 'WI-FI SETUP', console: 'SERIAL MONITOR',
     update: 'FIRMWARE UPDATE', gps: 'GPS / WARD RIVER', rfid: 'RFID / NFC',
     ir: 'IR REMOTE', storage: 'SD / PROFILES', settings: 'SETTINGS',
-    spectrum: 'CHANNEL ANALYZER', 'ble-list': 'BLE SCANNER',
+    spectrum: 'SPECTRUM / RF ACTIVITY', 'ble-list': 'BLE SCANNER',
     'wifi-list': 'WI-FI SCANNER', 'radio-list': 'RADIO SCANNER',
     action: 'TOOL CONTROL',
   };

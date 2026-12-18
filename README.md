@@ -14,14 +14,15 @@ The browser flasher serves builds from `main`, not necessarily the code on this 
 
 ## Features
 
-- **Wi-Fi:** scanning, packet monitoring and capture, network testing and Fox Hunt.
+- **Wi-Fi:** scanning, packet monitoring and capture, network testing, Fox Hunt, a passive Ghost Detector for hidden/short-lived beacons, and an aggregate RF activity graph. The graph is not a human detector and does not estimate people or locations.
 - **Bluetooth:** BLE scanning, advertisements, iBeacon cloning and HID tools.
 - **2.4 GHz and Sub-GHz:** tools for compatible NRF24 and CC1101 modules.
 - **IR:** recording and replay, limited Flipper raw import, macros, a TV code sweep and NEC command sweep. See [IR macros](docs/IR-MACROS.md).
+- **Sub-GHz:** receive-only TST-507 TPMS decoding (433.92 MHz OOK) and Bresser 5-in-1 decoding (European 868.3 MHz profile); regional sensor variants and physical radio reception still require hardware validation.
 - **Other:** RFID/NFC, GPS and device utilities where supported by the hardware.
 - **TCP port scan:** connect with Tools → WiFi Setup, then use Tools → TCP Port Scan to scan 20 common ports on one IPv4 address. A timeout does not prove a port is closed.
 
-Capabilities vary by board, peripherals and implementation. The [KILAZ feature comparison](docs/FEATURE-PARITY-KILAZ.md) describes incomplete and partial features; menu-name matches do not establish parity. Some recent tools, including the iBeacon cloner and IR sweeps, have mock tests but have not been verified on physical hardware. TV sweep codes are candidates and may perform actions other than power.
+See [passive RF monitor notes](docs/PASSIVE-RF-MONITORS.md) and the [upstream tool audit](docs/UPSTREAM-TOOL-AUDIT.md). Capabilities vary by board, peripherals and implementation. The [KILAZ feature comparison](docs/FEATURE-PARITY-KILAZ.md) describes incomplete and partial features; menu-name matches do not establish parity. Some recent tools, including the iBeacon cloner and IR sweeps, have mock tests but have not been verified on physical hardware. TV sweep codes are candidates and may perform actions other than power.
 
 ## Testing and development
 

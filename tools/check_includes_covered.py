@@ -53,6 +53,7 @@ CORE_HEADERS = {
     "cstddef", "ctype.h", "stdarg.h", "type_traits",
     "soc/rtc_cntl_reg.h", "driver/rtc_io.h", "freertos/FreeRTOS.h",
     "freertos/task.h", "freertos/queue.h", "freertos/semphr.h",
+    "freertos/portmacro.h",
     "nvs.h", "nvs_flash.h", "time.h", "math.h", "string.h", "stdio.h",
     "stdlib.h", "stdint.h", "stdbool.h", "stddef.h", "string", "vector",
     "algorithm", "functional", "map", "array", "memory", "new", "utility",

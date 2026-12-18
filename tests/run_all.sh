@@ -22,6 +22,8 @@ run() {
 
 run "C++ firmware helpers" ./tests/run_tests.sh
 run "TST-507 TPMS decoder (host test)" bash -c 'g++ -std=c++17 -Wall -Wextra -Werror tests/tst507_decoder_test.cpp -o /tmp/tst507_decoder_test && /tmp/tst507_decoder_test'
+run "Bresser 5-in-1 decoder (host test)" bash -c 'g++ -std=c++17 -Wall -Wextra -Werror tests/test_bresser_5in1.cpp -o /tmp/test_bresser_5in1 && /tmp/test_bresser_5in1'
+run "Ghost Detector passive frame parser (host test)" bash -c 'g++ -std=c++17 -Wall -Wextra -Werror tests/test_wifi_ghost.cpp -o /tmp/test_wifi_ghost && /tmp/test_wifi_ghost'
 run "Menu cursor wraps within active submenu" \
   g++ -std=c++17 -Wall -Wextra -Werror -IESP32-DIV \
   tests/firmware_logic/menu_nav.cpp -o /tmp/spectra_menu_nav
