@@ -8,6 +8,10 @@
 #include <esp_wifi.h>
 #include <nvs_flash.h>
 
+#ifndef FEATURE_TEXT
+#define FEATURE_TEXT ORANGE
+#endif
+
 namespace {
 
 static portMUX_TYPE s_monitorMux = portMUX_INITIALIZER_UNLOCKED;
@@ -32,6 +36,16 @@ static uint8_t s_rfChannel = 1;
 static uint32_t s_rfLastHopMs = 0;
 static uint32_t s_rfLastRate = 0;
 static int8_t s_rfAverageRssi = -127;
+
+static void drawPassiveHeader(const char* title) {
+  featureClearContent(TFT_BLACK);
+  drawStatusBar(currentBatteryVoltage, true);
+  tft.setTextFont(2);
+  tft.setTextSize(1);
+  tft.setTextColor(FEATURE_TEXT, TFT_BLACK);
+  tft.setCursor(6, 30);
+  tft.print(title);
+}
 
 static bool ensurePassiveWifi() {
   esp_err_t nvs = nvs_flash_init();
@@ -92,7 +106,7 @@ static void rfActivityCallback(void* buffer, wifi_promiscuous_pkt_type_t type) {
   portEXIT_CRITICAL(&s_monitorMux);
 }
 
-static bool startPassiveCapture(wifi_promiscuous_cb_t callback) {
+static bool startPassiveCapture(void (*callback)(void*, wifi_promiscuous_pkt_type_t)) {
   pauseBackgroundRadioTasks();
   if (!ensurePassiveWifi()) return false;
   if (esp_wifi_set_promiscuous_rx_cb(callback) != ESP_OK) return false;
@@ -205,7 +219,7 @@ static void drawRfActivityScreen(bool paused, uint32_t frames,
 namespace WifiExtra {
 
 void ghostSetup() {
-  hdr("Ghost Detector");
+  drawPassiveHeader("Ghost Detector");
   s_ghostEnabled = false;
   s_ghostReady = false;
   s_ghostChannel = 1;
@@ -270,7 +284,7 @@ void ghostExit() {
 }
 
 void rfActivitySetup() {
-  hdr("RF Activity Monitor");
+  drawPassiveHeader("RF Activity Monitor");
   s_rfEnabled = false;
   s_rfReady = false;
   s_rfChannel = 1;
