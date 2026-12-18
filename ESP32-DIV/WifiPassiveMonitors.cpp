@@ -5,6 +5,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/portmacro.h>
 #include <esp_system.h>
+#include <esp_attr.h>
 #include <esp_wifi.h>
 #include <nvs_flash.h>
 
@@ -15,7 +16,9 @@
 namespace {
 
 static portMUX_TYPE s_monitorMux = portMUX_INITIALIZER_UNLOCKED;
-static wifi_ghost::Tracker s_ghostTracker;
+// Keep the bounded tracker and graph history out of scarce internal DRAM.
+// Both are session-only and are reset when their screens are opened.
+RTC_DATA_ATTR static wifi_ghost::Tracker s_ghostTracker;
 static volatile bool s_ghostEnabled = false;
 static bool s_ghostReady = false;
 static uint8_t s_ghostChannel = 1;
@@ -26,7 +29,7 @@ static volatile uint32_t s_rfFrameCount = 0;
 static volatile int32_t s_rfRssiSum = 0;
 static volatile int8_t s_rfLastRssi = -127;
 static volatile uint8_t s_rfLastChannel = 0;
-static uint16_t s_rfSamples[48]{};
+RTC_DATA_ATTR static uint8_t s_rfSamples[48]{};
 static uint8_t s_rfSampleHead = 0;
 static uint32_t s_rfLastSampleMs = 0;
 static uint32_t s_rfLastDrawMs = 0;
@@ -148,7 +151,7 @@ static void drawGhostScreen(const wifi_ghost::Snapshot& s, bool paused) {
   tft.printf("Short-lived candidates: %u",
              static_cast<unsigned>(s.transientCandidates));
   tft.setCursor(6, 150);
-  tft.printf("Tracked AP observations: %u/16",
+  tft.printf("Tracked AP observations: %u/8",
              static_cast<unsigned>(s.trackedApCount));
   tft.setCursor(6, 168);
   tft.printf("Last signal: %d dBm  ch %u",
@@ -359,7 +362,7 @@ void rfActivityLoop() {
     int level = (s_rfAverageRssi <= -100) ? 0 :
                 s_rfAverageRssi >= -20 ? 96 :
                 (static_cast<int>(s_rfAverageRssi) + 100) * 96 / 80;
-    s_rfSamples[s_rfSampleHead] = static_cast<uint16_t>(level);
+    s_rfSamples[s_rfSampleHead] = static_cast<uint8_t>(level);
     s_rfSampleHead = static_cast<uint8_t>((s_rfSampleHead + 1) % 48);
     s_rfLastSampleMs = now;
   }
