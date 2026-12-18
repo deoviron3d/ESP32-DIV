@@ -79,11 +79,11 @@ const char *submenu_items[NUM_SUBMENU_ITEMS] = {
     "Karma Attack",
     "Back to Main Menu"};
 
-// WiFi submenu is split across two pages (features after Hidden SSID on page 2).
+// WiFi submenu uses three pages; page 3 holds passive analysis tools.
 // Bottom row: icon | Main Menu                 Next/Prev Page | icon
 static constexpr int WIFI_PAGE0_FEATURES = 8;
 static constexpr int WIFI_PAGE1_FEATURES = 7;
-static constexpr int WIFI_PAGE2_FEATURES = 2;
+static constexpr int WIFI_PAGE2_FEATURES = 4;
 static int wifi_submenu_page = 0;
 
 const char *wifi_page0_items[WIFI_PAGE0_FEATURES] = {
@@ -98,7 +98,9 @@ const char *wifi_page0_items[WIFI_PAGE0_FEATURES] = {
 
 const char *wifi_page2_items[WIFI_PAGE2_FEATURES] = {
     "Station Tracker",
-    "Hash Export"};
+    "Hash Export",
+    "Ghost Detector",
+    "RF Activity Monitor"};
 
 const char *wifi_page1_items[WIFI_PAGE1_FEATURES] = {
     "WPS Scanner",
@@ -292,7 +294,9 @@ const unsigned char *wifi_page0_icons[WIFI_PAGE0_FEATURES] = {
 
 const unsigned char *wifi_page2_icons[WIFI_PAGE2_FEATURES] = {
     bitmap_icon_follow,
-    bitmap_icon_key
+    bitmap_icon_key,
+    bitmap_icon_magnifying_glass,
+    bitmap_icon_graph
 };
 
 const unsigned char *wifi_page1_icons[WIFI_PAGE1_FEATURES] = {
@@ -1781,6 +1785,14 @@ void handleWiFiSubmenuButtons() {
         }
         if (wifi_submenu_page == 2 && current_submenu_index == 1) {
             runSimple(WifiExtra::hashExportSetup, WifiExtra::hashExportLoop, WifiExtra::hashExportExit, false);
+            return;
+        }
+        if (wifi_submenu_page == 2 && current_submenu_index == 2) {
+            runSimple(WifiExtra::ghostSetup, WifiExtra::ghostLoop, WifiExtra::ghostExit, false);
+            return;
+        }
+        if (wifi_submenu_page == 2 && current_submenu_index == 3) {
+            runSimple(WifiExtra::rfActivitySetup, WifiExtra::rfActivityLoop, WifiExtra::rfActivityExit, false);
             return;
         }
         if (wifi_submenu_page == 1 && (current_submenu_index == 4 || current_submenu_index == 5)) {
