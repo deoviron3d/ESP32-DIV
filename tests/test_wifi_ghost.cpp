@@ -55,6 +55,16 @@ int main() {
   assert(a.snapshot(9000).transientCandidates == 0);
   assert(a.snapshot(7100).transientCandidates == 0);
 
+  // A short-lived AP candidate needs both low observation count and a short
+  // observation span; several sightings over a long span are not transient.
+  const uint8_t ap3[6] = {0x02,3,4,5,6,7};
+  n = makeBeacon(frame, ap3, false);
+  assert(a.observe(frame, n, 1, -72, 6000));
+  assert(a.snapshot(12001).transientCandidates == 1);
+  n = makeBeacon(frame, ap3, false);
+  assert(a.observe(frame, n, 1, -71, 8000));
+  assert(a.snapshot(14001).transientCandidates == 0);
+
   const uint8_t ap2[6] = {0x02,2,3,4,5,6};
   n = makeBeacon(frame, ap2, false);
   assert(a.observe(frame, n, 1, -70, 10000));
