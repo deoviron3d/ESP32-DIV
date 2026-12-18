@@ -165,7 +165,8 @@ static void drawGhostScreen(const wifi_ghost::Snapshot& s, bool paused) {
 }
 
 static void drawRfActivityScreen(bool paused, uint32_t frames,
-                                 int8_t averageRssi) {
+                                 int8_t averageRssi, int8_t lastRssi,
+                                 uint8_t lastChannel) {
   featureClearContent(TFT_BLACK);
   drawStatusBar(currentBatteryVoltage, true);
   tft.setTextFont(2);
@@ -182,6 +183,9 @@ static void drawRfActivityScreen(bool paused, uint32_t frames,
   tft.printf("Frames / 0.5s: %lu", static_cast<unsigned long>(frames));
   tft.setCursor(132, 76);
   tft.printf("Avg RSSI: %d dBm", static_cast<int>(averageRssi));
+  tft.setCursor(6, 92);
+  tft.printf("Last: %d dBm  channel %u", static_cast<int>(lastRssi),
+             static_cast<unsigned>(lastChannel));
 
   const int left = 8;
   const int top = 102;
@@ -352,13 +356,22 @@ void rfActivityLoop() {
     s_rfAverageRssi = frames ? static_cast<int8_t>(rssiSum / static_cast<int32_t>(frames)) : -127;
     // Map RSSI (-100..-20 dBm) to a 0..96 pixel plot. This is an activity
     // visual only; it cannot infer people, distance, or a physical location.
-    int level = (s_rfAverageRssi <= -100) ? 0 : s_rfAverageRssi >= -20 ? 96 : s_rfAverageRssi + 100;
+    int level = (s_rfAverageRssi <= -100) ? 0 :
+                s_rfAverageRssi >= -20 ? 96 :
+                (static_cast<int>(s_rfAverageRssi) + 100) * 96 / 80;
     s_rfSamples[s_rfSampleHead] = static_cast<uint16_t>(level);
     s_rfSampleHead = static_cast<uint8_t>((s_rfSampleHead + 1) % 48);
     s_rfLastSampleMs = now;
   }
   if (now - s_rfLastDrawMs >= 500) {
-    drawRfActivityScreen(!s_rfEnabled, s_rfLastRate, s_rfAverageRssi);
+    int8_t lastRssi;
+    uint8_t lastChannel;
+    portENTER_CRITICAL(&s_monitorMux);
+    lastRssi = s_rfLastRssi;
+    lastChannel = s_rfLastChannel;
+    portEXIT_CRITICAL(&s_monitorMux);
+    drawRfActivityScreen(!s_rfEnabled, s_rfLastRate, s_rfAverageRssi,
+                         lastRssi, lastChannel);
     s_rfLastDrawMs = now;
   }
   delay(10);
