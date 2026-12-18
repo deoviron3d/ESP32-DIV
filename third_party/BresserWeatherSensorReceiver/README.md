@@ -16,6 +16,6 @@ Supported profile:
 - 26-byte fixed payload
 - software parity/checksum validation
 
-The decoder is covered by host tests using the sample packet published in the upstream source. Actual reception still depends on a compatible Bresser 5-in-1 sensor, correct CC1101 wiring and RF performance. It has not been validated on physical ESP32-DIV hardware.
+The decoder is covered by host tests using the sample packet published in the upstream source; assertions check the documented temperature, humidity, wind direction, gust, mean wind speed and rainfall fields, plus parity/checksum rejection and negative-temperature handling. Actual reception still depends on a compatible Bresser 5-in-1 sensor, correct CC1101 wiring and RF performance. It has not been validated on physical ESP32-DIV hardware.
 
 The current implementation does not claim support for every Bresser 5-in-1/6-in-1/7-in-1 sensor family.
