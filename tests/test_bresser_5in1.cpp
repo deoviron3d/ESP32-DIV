@@ -19,7 +19,7 @@ int main() {
   assert(r.humidityOk && r.humidityPercent == 89);
   assert(r.windOk && std::fabs(r.windDirectionDeg - 225.0f) < 0.01f);
   assert(std::fabs(r.windGustMps - 2.0f) < 0.01f);
-  assert(std::fabs(r.windAverageMps - 1.1f < 0.01f);
+  assert(std::fabs(r.windAverageMps - 1.1f) < 0.01f);
   assert(std::fabs(r.rainMm - 55.4f) < 0.01f);
 
   uint8_t bad[26];
