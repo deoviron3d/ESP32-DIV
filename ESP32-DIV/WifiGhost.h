@@ -118,7 +118,8 @@ class Tracker {
       if (e.hiddenSsid) ++out.hiddenApCount;
       const uint32_t silentMs = nowMs - e.lastSeenMs;
       // Channel hopping means occasional missed beacons are expected. Require
-      // a long quiet period and very few sightings before flagging a candidate.
+      // a long quiet period, at most two sightings, and a short observation
+      // span before flagging a candidate; this remains a weak heuristic.
       const uint32_t observedSpanMs = e.lastSeenMs - e.firstSeenMs;
       if (silentMs >= 5000u && e.frames <= 2u && observedSpanMs <= 1500u)
         ++out.transientCandidates;
