@@ -67,7 +67,10 @@ int main() {
   assert(tokenA != 0);
   assert(a.entry(0)->sessionToken != 0x020102030405ULL);
 
-  // Malformed IEs and non-management traffic are rejected.
+  // Truncated management headers, malformed IEs and non-management traffic
+  // are rejected rather than counted.
+  frame[0] = 0x40;
+  assert(!a.observe(frame, 10, 1, -80, 17000));
   frame[0] = 0x08;
   assert(!a.observe(frame, n, 1, -80, 17000));
   frame[0] = 0x81; // non-zero protocol version
