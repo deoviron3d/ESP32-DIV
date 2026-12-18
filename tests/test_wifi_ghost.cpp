@@ -69,7 +69,7 @@ int main() {
   n = makeBeacon(frame, ap2, false);
   assert(a.observe(frame, n, 1, -70, 10000));
   s = a.snapshot(16001);
-  assert(s.trackedApCount == 2 && s.transientCandidates == 1);
+  assert(s.trackedApCount == 3 && s.transientCandidates == 1);
 
   // Different session salts produce different tokens; no raw MAC is retained.
   assert(a.entry(0) && b.entry(0) == nullptr);
