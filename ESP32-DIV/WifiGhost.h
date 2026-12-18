@@ -7,7 +7,7 @@
 // AP identities are represented only by a per-session salted hash in RAM.
 namespace wifi_ghost {
 
-static constexpr size_t kCapacity = 16;
+static constexpr size_t kCapacity = 8;
 
 struct Snapshot {
   uint32_t beaconFrames = 0;
@@ -22,7 +22,7 @@ struct Snapshot {
 };
 
 struct Entry {
-  uint64_t sessionToken = 0; // Salted, session-only token; not the MAC address.
+  uint32_t sessionToken = 0; // Salted, session-only token; not the MAC address.
   uint32_t firstSeenMs = 0;
   uint32_t lastSeenMs = 0;
   uint16_t frames = 0;
@@ -35,7 +35,7 @@ struct Entry {
 class Tracker {
  public:
   void reset(uint64_t sessionSalt) {
-    salt_ = sessionSalt ? sessionSalt : 0x9e3779b97f4a7c15ULL;
+    salt_ = sessionSalt ? static_cast<uint32_t>(sessionSalt ^ (sessionSalt >> 32)) : 0x9e3779b9UL;
     snapshot_ = Snapshot{};
     for (size_t i = 0; i < kCapacity; ++i) entries_[i] = Entry{};
   }
@@ -89,7 +89,7 @@ class Tracker {
     snapshot_.lastRssi = rssi;
     snapshot_.lastChannel = channel;
 
-    const uint64_t token = hashAddress(bssid);
+    const uint32_t token = hashAddress(bssid);
     Entry* entry = findOrAllocate(token, nowMs);
     if (!entry) return true;
     if (!entry->used) {
@@ -132,20 +132,20 @@ class Tracker {
   }
 
  private:
-  uint64_t salt_ = 0;
+  uint32_t salt_ = 0;
   Snapshot snapshot_{};
   Entry entries_[kCapacity]{};
 
-  uint64_t hashAddress(const uint8_t* bssid) const {
+  uint32_t hashAddress(const uint8_t* bssid) const {
     // FNV-1a 64-bit with a random per-session seed. No raw hardware address
     // leaves this function, and tokens are never persisted or logged.
-    uint64_t h = 1469598103934665603ULL ^ salt_;
+    uint32_t h = 2166136261UL ^ salt_;
     for (size_t i = 0; i < 6; ++i) {
       h ^= bssid[i];
-      h *= 1099511628211ULL;
+      h *= 16777619UL;
     }
-    h ^= salt_ >> 17;
-    h *= 1099511628211ULL;
+    h ^= salt_ >> 13;
+    h *= 16777619UL;
     return h;
   }
 
