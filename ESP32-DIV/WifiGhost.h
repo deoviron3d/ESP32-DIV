@@ -53,6 +53,7 @@ class Tracker {
     const uint8_t subtype = fc & 0xf0;
 
     if (subtype == 0x40) { // Probe Request: client-originated discovery, not an AP.
+      if (len < 24) return false; // 802.11 management header must be complete
       if (snapshot_.probeRequestFrames != UINT32_MAX) ++snapshot_.probeRequestFrames;
       snapshot_.lastRssi = rssi;
       snapshot_.lastChannel = channel;
