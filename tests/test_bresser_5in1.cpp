@@ -29,6 +29,7 @@ int main() {
 
   for (int i=0;i<26;++i) bad[i]=sample[i];
   bad[13] ^= 0x01;
+  bad[0] ^= 0x01; // Preserve inverse-byte parity while breaking bit-count checksum.
   assert(bresser5in1::decode(bad, sizeof(bad), r) == bresser5in1::CHECKSUM_ERROR);
 
   assert(bresser5in1::decode(sample, 25, r) == bresser5in1::INVALID);
