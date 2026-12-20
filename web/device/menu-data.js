@@ -69,7 +69,7 @@ export const PAGED_SUBMENUS = {
 
 export const SUBMENUS = {
   '2.4GHz': PAGED_SUBMENUS['2.4GHz'].flat(),
-  More: ['IR Remote', 'RFID/NFC', 'GPS', 'Main Menu'],
+  More: ['IR Remote', 'RFID/NFC', 'GPS', 'Patrol Scan', 'Main Menu'],
   SubGHz: PAGED_SUBMENUS.SubGHz.flat(),
   Tools: [
     'Serial Monitor',

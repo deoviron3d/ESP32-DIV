@@ -12,10 +12,10 @@ import {
   PAGED_SUBMENUS,
   SUBMENUS,
   PREVIEW_STATUS,
-} from './menu-data.js?v=dedsec-mock-6';
-import { createWifiDashboard } from './wifi-dashboard.js?v=dedsec-mock-6';
-import { createFoxHunt } from './fox-hunt.js?v=dedsec-mock-6';
-import { BOOT_ART } from './boot-art.js?v=dedsec-mock-6';
+} from './menu-data.js?v=dedsec-mock-7';
+import { createWifiDashboard } from './wifi-dashboard.js?v=dedsec-mock-7';
+import { createFoxHunt } from './fox-hunt.js?v=dedsec-mock-7';
+import { BOOT_ART } from './boot-art.js?v=dedsec-mock-7';
 
 /* The live dashboard runs on a timer while it is the visible screen. The
  * interval is set here, not in the module, so the simulation advances only
@@ -399,6 +399,7 @@ export function toolPreviewModel(name) {
   else if (/hvac controller/i.test(name)) type = 'hvac';
   else if (/hash export/i.test(name)) type = 'hash-export';
   else if (/ghost detector/i.test(name)) type = 'ghost';
+  else if (/patrol scan/i.test(name)) type = 'patrol';
   else if (/station tracker/i.test(name)) type = 'station-list';
   else if (/tpms|weather/i.test(name)) type = 'sensor';
   else if (/jamming detector|freq scanner|multi-freq|raw recorder|bug sweeper|protoview|relay det|smart meter|^sensors$/i.test(name)) type = 'radio-list';
@@ -424,7 +425,8 @@ export function toolPreviewModel(name) {
     spectrum: 'CHANNEL ANALYZER', 'ble-list': 'BLE SCANNER',
     'wifi-list': 'WI-FI SCANNER', 'radio-list': 'RADIO SCANNER',
     'station-list': 'WI-FI STATION TRACKER', 'hash-export': 'CAPTURE EXPORT',
-    ghost: 'PASSIVE WI-FI MONITOR', hvac: 'IR HVAC CONTROLLER', sensor: 'SUB-GHZ SENSOR DECODER',
+    ghost: 'PASSIVE WI-FI MONITOR', patrol: 'WI-FI / BLE SIGNATURE MONITOR',
+    hvac: 'IR HVAC CONTROLLER', sensor: 'SUB-GHZ SENSOR DECODER',
     action: 'TOOL CONTROL',
   };
   return { name, type, risky, category: categories[type] };
@@ -496,6 +498,21 @@ function renderToolSimulation(panel) {
       action(state.previewRunning ? 'Pause sample' : 'Start sample', () => setRunning(!state.previewRunning));
       action('Hop sample channel', () => selectNext(3));
       action('Reset sample counters', () => { state.previewStep = 0; state.previewRunning = false; refresh(); });
+      break;
+    }
+    case 'patrol': {
+      const threshold = 4 + (state.previewSelection % 4);
+      const score = Math.min(10, step * 3);
+      const hits = ['Fleet-router pattern', 'Vehicle-radio pattern', 'Camera-beacon pattern'];
+      section('SIGNATURE MATCH MONITOR · DEMO');
+      sample('Local score', `${score} / threshold ${threshold}`);
+      sample('State', score >= threshold && step ? (state.previewDetail ? 'alert muted' : 'sample alert') : 'quiet');
+      sample('Recent match', step ? `${hits[(step - 1) % hits.length]} · fabricated` : 'none');
+      panel.append(row('Data source', 'fabricated samples only'), row('Wi-Fi scan', 'no browser radio access'), row('BLE scan', 'no browser radio access'));
+      action('Run local sample cycle', () => { state.previewStep = (step + 1) % 4; refresh(); });
+      action('Raise threshold', () => { state.previewSelection = (state.previewSelection + 1) % 4; refresh(); });
+      action(state.previewDetail ? 'Unmute sample alert' : 'Mute sample alert', () => { state.previewDetail = !state.previewDetail; refresh(); });
+      action('Reset demo', () => { state.previewStep = 0; state.previewSelection = 0; state.previewDetail = false; refresh(); });
       break;
     }
     case 'sensor':

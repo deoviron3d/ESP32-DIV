@@ -66,13 +66,13 @@ const allToolNames = [...WIFI_PAGES.flat(), ...BLUETOOTH_PAGES.flat(),
 const uniqueToolNames = [...new Set(allToolNames)];
 for (const name of uniqueToolNames) {
   const model = toolPreviewModel(name);
-  check(model.category.length > 0 && ['radio-list','wifi-list','ble-list','station-list','hash-export','ghost','sensor','spectrum','ports','wifi-setup','console','update','gps','rfid','ir','hvac','storage','settings','action','karma','hunt','info'].includes(model.type),
+  check(model.category.length > 0 && ['radio-list','wifi-list','ble-list','station-list','hash-export','ghost','patrol','sensor','spectrum','ports','wifi-setup','console','update','gps','rfid','ir','hvac','storage','settings','action','karma','hunt','info'].includes(model.type),
     `${name} maps to an appropriate preview layout (${model.type})`);
 }
 check(uniqueToolNames.length >= 55, 'preview model covers all firmware tool entries');
 for (const [name, type] of [
   ['Station Tracker', 'station-list'], ['Hash Export', 'hash-export'],
-  ['Ghost Detector', 'ghost'],
+  ['Ghost Detector', 'ghost'], ['Patrol Scan', 'patrol'],
   ['GATT Explorer', 'ble-list'], ['Tracker Detector', 'ble-list'],
   ['Camera Finder', 'ble-list'], ['Flock Detect', 'ble-list'],
   ['Pwnagotchi Detect', 'ble-list'], ['BLE Fuzzer', 'action'],
@@ -123,7 +123,7 @@ check(
 );
 check(SUBMENUS['2.4GHz'].length === 10, '2.4GHz tools include both firmware pages');
 check(SUBMENUS.SubGHz.length === 19, 'SubGHz tools include all three firmware pages');
-check(SUBMENUS.More.length === 4, 'More submenu length');
+check(SUBMENUS.More.length === 5, 'More submenu includes Patrol Scan');
 check(SUBMENUS['RFID/NFC'].length === 9, 'RFID submenu length');
 check(!('RFID' in SUBMENUS), 'no stray RFID key');
 
@@ -141,6 +141,7 @@ for (const [firmware, actual] of [
   ['subghz_page0_items', PAGED_SUBMENUS.SubGHz[0]], ['subghz_page1_items', PAGED_SUBMENUS.SubGHz[1]],
   ['subghz_page2_items', PAGED_SUBMENUS.SubGHz[2]],
   ['tools_submenu_items', SUBMENUS.Tools], ['ir_submenu_items', SUBMENUS['IR Remote']],
+  ['other_submenu_items', SUBMENUS.More],
 ]) {
   const expected = firmwareItems(firmware);
   check(expected !== null && JSON.stringify(expected) === JSON.stringify(actual), `${firmware} matches sketch`);
@@ -294,6 +295,19 @@ check(screenLayer.textContent.includes('WEATHER TELEMETRY'), 'Weather shows fabr
 check(screenLayer.textContent.includes('Bresser 5-in-1'), 'Weather preview labels its sample decoder profile');
 clickButton('Refresh sample');
 check(screenLayer.textContent.includes('18.6'), 'Weather sample refresh updates telemetry locally');
+
+byId('btn-menu').click();
+press('ArrowDown'); press('ArrowDown'); press('Enter');
+for (let i = 0; i < 3; i++) press('ArrowDown');
+press('Enter');
+check(screenLayer.textContent.includes('SIGNATURE MATCH MONITOR'), 'Patrol Scan opens a local demo screen');
+check(screenLayer.textContent.includes('no browser radio access'), 'browser preview does not access real Wi-Fi or BLE');
+clickButton('Run local sample cycle');
+check(screenLayer.textContent.includes('Fleet-router pattern'), 'Patrol Scan displays fabricated sample matches');
+clickButton('Raise threshold');
+check(screenLayer.textContent.includes('threshold 5'), 'Patrol Scan threshold control works locally');
+clickButton('Reset demo');
+check(screenLayer.textContent.includes('Local score0 / threshold 4'), 'Patrol Scan demo reset clears local state');
 
 console.log(`${checks} checks, ${failures} failure(s)`);
 process.exit(failures === 0 ? 0 : 1);

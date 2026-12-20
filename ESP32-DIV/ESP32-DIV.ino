@@ -12,6 +12,7 @@
 #include "TwoFourGhz.h"
 #include "BleExtra.h"
 #include "WifiExtra.h"
+#include "Patrol.h"
 #include "IrExtra.h"
 #include "SettingsExtra.h"
 #include "Touchscreen.h"
@@ -208,12 +209,13 @@ static constexpr uint8_t OTHER_LAYER_IR   = 1;
 static constexpr uint8_t OTHER_LAYER_RFID = 2;
 static constexpr uint8_t OTHER_LAYER_GPS  = 3;
 
-const int other_NUM_SUBMENU_ITEMS = 4;
+const int other_NUM_SUBMENU_ITEMS = 5;
 static constexpr int OTHER_GRID_COLS = 2;
 const char *other_submenu_items[other_NUM_SUBMENU_ITEMS] = {
     "IR Remote",
     "RFID/NFC",
     "GPS",
+    "Patrol Scan",
     "Main Menu"};
 
 const int rfid_NUM_SUBMENU_ITEMS = 9;
@@ -394,6 +396,7 @@ const unsigned char *other_submenu_icons[other_NUM_SUBMENU_ITEMS] = {
     bitmap_icon_led,
     bitmap_icon_rfid_chip,
     bitmap_icon_satellite,
+    bitmap_icon_rss,
     bitmap_icon_go_back
 };
 
@@ -3880,6 +3883,8 @@ void handleOtherSubmenuButtons() {
                 updateActiveSubmenu();
                 submenu_initialized = false;
                 displaySubmenu();
+            } else if (current_submenu_index == 3) {
+                runSimple(Patrol::setup, Patrol::loop, Patrol::exit, false);
             }
         } else if (other_layer == OTHER_LAYER_IR) {
             if (current_submenu_index == ir_NUM_SUBMENU_ITEMS - 1) {
@@ -4173,6 +4178,8 @@ void handleOtherSubmenuButtons() {
                 updateActiveSubmenu();
                 submenu_initialized = false;
                 displaySubmenu();
+            } else if (current_submenu_index == 3) {
+                runSimple(Patrol::setup, Patrol::loop, Patrol::exit, false);
             }
         } else if (other_layer == OTHER_LAYER_IR) {
             if (current_submenu_index == ir_NUM_SUBMENU_ITEMS - 1) {
