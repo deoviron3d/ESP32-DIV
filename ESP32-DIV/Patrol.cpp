@@ -49,6 +49,25 @@ bool s_alert = false;
 uint32_t s_alertEnd = 0;
 uint32_t s_blink = 0;
 bool s_bleReady = false;
+#ifndef PATROL_WIDE
+#define PATROL_WIDE 1
+#endif
+#ifndef PATROL_SG_RISE
+#define PATROL_SG_RISE 12
+#endif
+#ifndef PATROL_24_PCT
+#define PATROL_24_PCT 40
+#endif
+#if PATROL_WIDE
+// Patrol uses the optional third nRF24 footprint and the board's configured CC1101.
+RF24 s_patrolNrf(NRF24_SCAN_CE, NRF24_SCAN_CSN, 8000000);
+bool s_ccReady = false;
+bool s_nrfReady = false;
+uint8_t s_wideCycle = 0;
+int16_t s_sgFloor[4] = {-95, -95, -95, -95};
+const uint32_t kPatrolSgHz[] = {315000000UL, 433920000UL, 868350000UL, 915000000UL};
+const uint8_t kPatrol24Channels[] = {2, 12, 22, 32, 42, 52, 62, 72, 82};
+#endif
 Preferences s_preferences;
 bool s_preferencesOpen = false;
 
@@ -85,6 +104,11 @@ void drawHeader() {
   tft.setTextColor(UI_DIM_TEXT, TFT_BLACK);
   tft.setCursor(6, 54);
   tft.printf("Score %u / threshold %u%s", s_score, s_threshold, s_mute ? "  mute" : "");
+#if PATROL_WIDE
+  tft.setTextColor(UI_DIM_TEXT, TFT_BLACK);
+  tft.setCursor(max(6, tft.width() - 70), 54);
+  tft.printf("%s%s", s_ccReady ? "SG " : "", s_nrfReady ? "24" : "");
+#endif
 }
 
 void drawBody() {
@@ -161,6 +185,48 @@ void scanWifi() {
   WiFi.scanDelete();
 }
 
+#if PATROL_WIDE
+void scanPatrolSubGHz() {
+  for (uint8_t i = 0; i < ARRAY_SIZE(kPatrolSgHz); ++i) {
+    ELECHOUSE_cc1101.setMHZ(kPatrolSgHz[i] / 1000000.0f);
+    ELECHOUSE_cc1101.SetRx();
+    delay(3);
+    const int16_t rssi = static_cast<int16_t>(ELECHOUSE_cc1101.getRssi());
+    const int16_t priorFloor = s_sgFloor[i];
+    s_sgFloor[i] = rssi < priorFloor
+        ? static_cast<int16_t>((priorFloor * 3 + rssi) / 4)
+        : static_cast<int16_t>((priorFloor * 31 + rssi) / 32);
+    if (rssi > priorFloor + PATROL_SG_RISE) {
+      char detail[12];
+      snprintf(detail, sizeof(detail), "%lu.%02lu MHz",
+          static_cast<unsigned long>(kPatrolSgHz[i] / 1000000UL),
+          static_cast<unsigned long>((kPatrolSgHz[i] / 10000UL) % 100UL));
+      pushHit("Sub-GHz", detail, static_cast<int8_t>(rssi));
+      addScore(1);
+    }
+  }
+  ELECHOUSE_cc1101.setSidle();
+}
+
+void scanPatrol24GHz() {
+  uint8_t carriers = 0;
+  for (uint8_t channel : kPatrol24Channels) {
+    s_patrolNrf.setChannel(channel);
+    s_patrolNrf.startListening();
+    delayMicroseconds(200);
+    if (s_patrolNrf.testCarrier()) ++carriers;
+    s_patrolNrf.stopListening();
+  }
+  if (carriers * 100 / ARRAY_SIZE(kPatrol24Channels) >= PATROL_24_PCT) {
+    char detail[12];
+    snprintf(detail, sizeof(detail), "%u/%u ch", carriers,
+        static_cast<unsigned>(ARRAY_SIZE(kPatrol24Channels)));
+    pushHit("2.4 GHz", detail, -60);
+    addScore(1);
+  }
+}
+#endif
+
 void updateAlert() {
   const bool wasAlert = s_alert;
   s_alert = s_score >= s_threshold;
@@ -211,6 +277,27 @@ void setup() {
   WiFi.mode(WIFI_STA);
   WiFi.disconnect(false, false);
   s_bleReady = ensureBleStackReady();
+#if PATROL_WIDE
+  reclaimSharedSpiBus();
+  pinMode(CC1101_CS, OUTPUT);
+  digitalWrite(CC1101_CS, HIGH);
+  ELECHOUSE_cc1101.setSpiPin(CC1101_SCK, CC1101_MISO, CC1101_MOSI, CC1101_CS);
+  ELECHOUSE_cc1101.setGDO(CC1101_GDO0, CC1101_GDO2);
+  ELECHOUSE_cc1101.Init();
+  s_ccReady = ELECHOUSE_cc1101.getCC1101();
+  if (s_ccReady) {
+    ELECHOUSE_cc1101.setCCMode(0);
+    ELECHOUSE_cc1101.setModulation(0);
+    ELECHOUSE_cc1101.setRxBW(500.0);
+  }
+  SPI.begin(NRF24_SPI_SCK, NRF24_SPI_MISO, NRF24_SPI_MOSI, NRF24_SPI_SS);
+  s_nrfReady = s_patrolNrf.begin();
+  if (s_nrfReady) {
+    s_patrolNrf.setAutoAck(false);
+    s_nrfReady = s_patrolNrf.setDataRate(RF24_1MBPS);
+  }
+  if (!s_nrfReady) s_patrolNrf.powerDown();
+#endif
   drawHeader();
   drawBody();
   setTouchNavLabels("Exit", "Thr-", "Mute", "Thr+", nullptr);
@@ -241,6 +328,12 @@ void loop() {
 
   scanBle();
   scanWifi();
+#if PATROL_WIDE
+  // Rotate long SPI-based sweeps so neither monopolizes the UI scan cycle.
+  if ((s_wideCycle & 1u) == 0 && s_ccReady) scanPatrolSubGHz();
+  if ((s_wideCycle & 1u) != 0 && s_nrfReady) scanPatrol24GHz();
+  ++s_wideCycle;
+#endif
   if (s_score) --s_score;
   updateAlert();
   drawBody();
@@ -264,6 +357,12 @@ void exit() {
   }
   WiFi.scanDelete();
   WiFi.mode(WIFI_OFF);
+#if PATROL_WIDE
+  if (s_ccReady) ELECHOUSE_cc1101.setSidle();
+  if (s_nrfReady) s_patrolNrf.powerDown();
+  s_ccReady = false;
+  s_nrfReady = false;
+#endif
   WifiScan::resumeBackgroundWifiScan();
   restoreSdAfterSharedSpi();
 }
