@@ -3,6 +3,10 @@
 #include <Preferences.h>
 #include <string.h>
 
+#ifndef FEATURE_TEXT
+#define FEATURE_TEXT ORANGE
+#endif
+
 namespace WifiScan {
 void pauseBackgroundWifiScan();
 void resumeBackgroundWifiScan();
