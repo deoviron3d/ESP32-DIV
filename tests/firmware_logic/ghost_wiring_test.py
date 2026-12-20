@@ -24,6 +24,8 @@ checks = {
     "button and touch menu paths use standard feature lifecycle": sketch.count("runSimple(Patrol::setup, Patrol::loop, Patrol::exit, false)") == 2,
     "Patrol Wi-Fi scan is explicitly passive": "WiFi.scanNetworks(false, true, true, 120, 0)" in patrol,
     "Patrol BLE uses passive scan and current NimBLE value API": "setActiveScan(false)" in patrol and "BLEScanResults results = scanner->start(1, false);" in patrol,
+    "Patrol reports aggregate observations without device identifiers": "WiFi.SSID(" not in patrol and "WiFi.BSSID(" not in patrol and "device.getName(" not in patrol,
+    "Patrol activity score warms and tracks local baselines": "s_baselineSamples < 5" in patrol and "updateActivityScore();" in patrol,
     "Patrol exit is delegated to runSimple and resumes background scanning": "feature_exit_requested = true;" in patrol and "WifiScan::resumeBackgroundWifiScan();" in patrol[patrol.index("void exit()") :],
 }
 

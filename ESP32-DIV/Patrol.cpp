@@ -1,7 +1,6 @@
 #include "config.h"
 #include "Patrol.h"
 #include <Preferences.h>
-#include <ctype.h>
 #include <string.h>
 
 #ifndef FEATURE_TEXT
@@ -18,53 +17,6 @@ void resumeBackgroundWifiScan();
 #endif
 
 namespace {
-struct Sig { const char* label; const char* needle; };
-const Sig kSsid[] = {
-  // ALPR, cameras, in-car video, fleet routers/radios, and MDT hardware.
-  {"Flock", "Flock"}, {"Flock", "FLOCK"}, {"Flock", "FlockOS"}, {"Flock", "flock-safety"},
-  {"Elight", "Elight"}, {"Jenoptik", "Jenoptik"}, {"Redflex", "Redflex"},
-  {"Sensys", "Sensys"}, {"Vitronic", "Vitronic"}, {"Kapsch", "Kapsch"},
-  {"Conduent", "Conduent"}, {"TransCore", "TransCore"}, {"Neology", "Neology"},
-  {"Vigilant", "Vigilant"}, {"Genetec", "Genetec"},
-  {"Axon", "Axon"}, {"Axon", "AXON"}, {"Axon", "Evidence"},
-  {"WatchGuard", "WatchGuard"}, {"WatchGuard", "WGVideo"},
-  {"DigitalAlly", "DigitalAlly"}, {"DigitalAlly", "Digital Ally"},
-  {"Reveal", "Reveal"}, {"Utility", "Utility Inc"}, {"Wolfcom", "Wolfcom"},
-  {"Cradlepoint", "Cradlepoint"}, {"Cradlepoint", "CBA8"},
-  {"Sierra", "Sierra Wireless"}, {"Sierra", "AirLink"},
-  {"Digi", "Digi"}, {"CalAmp", "CalAmp"}, {"CalAmp", "LMDirect"},
-  {"Motorola", "Motorola"}, {"Motorola", "APX"}, {"Motorola", "MOTOROLA"},
-  {"L3Harris", "L3Harris"}, {"L3Harris", "Harris"},
-  {"MDT", "MDT"}, {"MDT", "-MDT"}, {"Toughbook", "Toughbook"},
-  {"Getac", "Getac"}, {"Panasonic", "Panasonic"}, {"Dell", "Latitude"},
-};
-const Sig kBle[] = {
-  {"Flock", "Flock"}, {"Flock X3", "X3"}, {"Flock Raven", "Raven"},
-  {"Flock", "FLOCK"}, {"Flock", "FlockOS"},
-  {"Axon cam", "Axon"}, {"Axon cam", "AXON"}, {"Axon cam", "AB3"},
-  {"Axon cam", "Body"}, {"Axon cam", "AxonBody"},
-  {"WatchGuard", "WatchGuard"}, {"DigitalAlly", "DigitalAlly"},
-  {"Reveal", "Reveal"}, {"Wolfcom", "Wolfcom"},
-  {"Motorola", "Motorola"}, {"Motorola", "APX"},
-  {"Getac", "Getac"}, {"Toughbook", "Toughbook"},
-};
-struct Oui { const char* label; uint8_t b[3]; };
-// Vendor-prefix entries are heuristic clues, not verified device identities.
-const Oui kOui[] = {
-  {"Axon OUI", {0x00, 0x25, 0xDF}}, {"Sierra OUI", {0x00, 0x14, 0x3E}},
-  {"Sierra OUI", {0x00, 0xA0, 0xF8}}, {"Cradlepoint OUI", {0x00, 0x30, 0x44}},
-  {"Cradlepoint OUI", {0x00, 0x1C, 0x7F}}, {"Motorola OUI", {0x00, 0x0C, 0xE5}},
-  {"Motorola OUI", {0x00, 0x15, 0x70}}, {"Getac OUI", {0x00, 0x0B, 0x6B}},
-  {"Panasonic OUI", {0x00, 0x80, 0xF0}}, {"Digi OUI", {0x00, 0x40, 0x9D}},
-  {"CalAmp OUI", {0x00, 0x0A, 0xF5}}, {"L3Harris OUI", {0x00, 0x1D, 0x6F}},
-  {"Flock OUI", {0xEC, 0x1B, 0xBD}}, {"Flock OUI", {0x38, 0x8B, 0x59}},
-};
-constexpr uint8_t kExtMax = 24;
-struct ExtText { char label[18]; char needle[24]; };
-struct ExtOui { char label[18]; uint8_t b[3]; };
-ExtText s_extSsid[kExtMax]{};
-ExtOui s_extOui[kExtMax]{};
-uint8_t s_extSsidN = 0, s_extOuiN = 0;
 struct Hit { char label[18]; char detail[20]; int8_t rssi; };
 Hit s_log[5]{};
 uint8_t s_logN = 0;
@@ -72,7 +24,7 @@ uint8_t s_score = 0;
 uint8_t s_threshold = 4;
 bool s_mute = false;
 bool s_alert = false;
-uint32_t s_alertEnd = 0;
+uint32_t s_lastObservationMs = 0;
 uint32_t s_blink = 0;
 bool s_bleReady = false;
 #ifndef PATROL_WIDE
@@ -80,9 +32,6 @@ bool s_bleReady = false;
 #endif
 #ifndef PATROL_SG_RISE
 #define PATROL_SG_RISE 12
-#endif
-#ifndef PATROL_24_PCT
-#define PATROL_24_PCT 40
 #endif
 #if PATROL_WIDE
 // Patrol uses the optional third nRF24 footprint and the board's configured CC1101.
@@ -96,66 +45,17 @@ const uint8_t kPatrol24Channels[] = {2, 12, 22, 32, 42, 52, 62, 72, 82};
 #endif
 Preferences s_preferences;
 bool s_preferencesOpen = false;
-
-void loadSsidExtensions() {
-  s_extSsidN = 0;
-  if (!isSDCardAvailable()) return;
-  File file = SD.open("/patrol/ssid.txt", FILE_READ);
-  if (!file) return;
-  while (file.available() && s_extSsidN < kExtMax) {
-    String line = file.readStringUntil('\n');
-    line.trim();
-    if (!line.length() || line[0] == '#') continue;
-    const int separator = line.indexOf('|');
-    if (separator <= 0) continue;
-    String label = line.substring(0, separator);
-    String needle = line.substring(separator + 1);
-    label.trim(); needle.trim();
-    if (!label.length() || !needle.length()) continue;
-    ExtText& entry = s_extSsid[s_extSsidN++];
-    snprintf(entry.label, sizeof(entry.label), "%s", label.c_str());
-    snprintf(entry.needle, sizeof(entry.needle), "%s", needle.c_str());
-  }
-  file.close();
-}
-
-void loadOuiExtensions() {
-  s_extOuiN = 0;
-  if (!isSDCardAvailable()) return;
-  File file = SD.open("/patrol/oui.txt", FILE_READ);
-  if (!file) return;
-  while (file.available() && s_extOuiN < kExtMax) {
-    String line = file.readStringUntil('\n');
-    line.trim();
-    if (!line.length() || line[0] == '#') continue;
-    const int separator = line.indexOf('|');
-    if (separator <= 0) continue;
-    String label = line.substring(0, separator);
-    String hex = line.substring(separator + 1);
-    label.trim(); hex.trim();
-    if (!label.length() || hex.length() != 6) continue;
-    bool valid = true;
-    for (uint8_t i = 0; i < 6; ++i) {
-      if (!isxdigit(static_cast<unsigned char>(hex[i]))) { valid = false; break; }
-    }
-    if (!valid) continue;
-    ExtOui& entry = s_extOui[s_extOuiN++];
-    snprintf(entry.label, sizeof(entry.label), "%s", label.c_str());
-    for (uint8_t i = 0; i < 3; ++i) {
-      char byteText[3] = {hex[2 * i], hex[2 * i + 1], '\0'};
-      entry.b[i] = static_cast<uint8_t>(strtoul(byteText, nullptr, 16));
-    }
-  }
-  file.close();
-}
-
-void addScore(uint8_t amount) {
-  s_score = static_cast<uint8_t>(min(10, static_cast<int>(s_score) + amount));
-}
+uint8_t s_wifiCount = 0, s_bleCount = 0, s_sgElevated = 0, s_nrfCarrierCh = 0;
+int8_t s_wifiPeak = -127, s_blePeak = -127;
+float s_wifiFloor = 0.0f, s_bleFloor = 0.0f, s_nrfFloor = 0.0f;
+uint8_t s_baselineSamples = 0;
 
 void pushHit(const char* label, const char* detail, int8_t rssi) {
+  s_lastObservationMs = millis();
   for (uint8_t i = 0; i < s_logN; ++i) {
     if (strcmp(s_log[i].label, label) == 0) {
+      strncpy(s_log[i].detail, detail, sizeof(s_log[i].detail) - 1);
+      s_log[i].detail[sizeof(s_log[i].detail) - 1] = '\0';
       s_log[i].rssi = rssi;
       return;
     }
@@ -177,11 +77,11 @@ void drawHeader() {
   tft.setTextSize(1);
   tft.setTextColor(FEATURE_TEXT, TFT_BLACK);
   tft.setCursor(6, 30);
-  tft.print("Patrol Scan");
+  tft.print("RF Activity");
   tft.setTextFont(1);
   tft.setTextColor(UI_DIM_TEXT, TFT_BLACK);
   tft.setCursor(6, 54);
-  tft.printf("Score %u / threshold %u%s", s_score, s_threshold, s_mute ? "  mute" : "");
+  tft.printf("Level %u / %u%s", s_score, s_threshold, s_mute ? " mute" : "");
 #if PATROL_WIDE
   tft.setTextColor(UI_DIM_TEXT, TFT_BLACK);
   tft.setCursor(max(6, tft.width() - 70), 54);
@@ -196,7 +96,7 @@ void drawBody() {
   tft.setTextSize(1);
   tft.setTextColor(s_alert ? UI_WARN : UI_OK, TFT_BLACK);
   tft.setCursor(6, 76);
-  tft.print(s_alert ? "MATCH ACTIVITY" : "Monitoring");
+  tft.print(s_alert ? "ELEVATED ACTIVITY" : (s_baselineSamples < 5 ? "Calibrating baseline" : "Monitoring"));
   const int width = constrain(static_cast<int>(s_score) * 20, 0, 200);
   tft.fillRect(6, 96, min(200, tft.width() - 12), 9, UI_LINE);
   if (width > 0) tft.fillRect(6, 96, min(width, tft.width() - 12), 9, s_alert ? UI_WARN : FEATURE_TEXT);
@@ -205,11 +105,17 @@ void drawBody() {
     if (y + 14 >= bottom) break;
     tft.setTextColor(TFT_WHITE, TFT_BLACK);
     tft.setCursor(6, y);
-    tft.printf("%s  %s  %d dBm", s_log[i].label, s_log[i].detail, static_cast<int>(s_log[i].rssi));
+    if (s_log[i].rssi > -127) {
+      tft.printf("%s  %s  %d dBm", s_log[i].label, s_log[i].detail, static_cast<int>(s_log[i].rssi));
+    } else {
+      tft.printf("%s  %s", s_log[i].label, s_log[i].detail);
+    }
   }
 }
 
 void scanBle() {
+  s_bleCount = 0;
+  s_blePeak = -127;
   if (!s_bleReady) return;
   BLEScan* scanner = BLEDevice::getScan();
   if (!scanner) return;
@@ -217,76 +123,72 @@ void scanBle() {
   scanner->setInterval(100);
   scanner->setWindow(99);
   BLEScanResults results = scanner->start(1, false);
-  for (int i = 0; i < results.getCount(); ++i) {
-    BLEAdvertisedDevice device = results.getDevice(i);
-    if (!device.haveName()) continue;
-    const String name = device.getName().c_str();
-    for (const Sig& sig : kBle) {
-      if (name.indexOf(sig.needle) >= 0) {
-        pushHit(sig.label, "BLE name", static_cast<int8_t>(device.getRSSI()));
-        addScore(3);
-        break; // one score contribution per advertised device
-      }
-    }
+  const int count = results.getCount();
+  for (int i = 0; i < count; ++i) {
+    const int rssi = results.getDevice(i).getRSSI();
+    if (s_bleCount < 255) ++s_bleCount;
+    if (rssi > s_blePeak) s_blePeak = static_cast<int8_t>(rssi);
+  }
+  if (s_bleCount) {
+    char detail[20];
+    snprintf(detail, sizeof(detail), "%u adv, peak %d", s_bleCount, s_blePeak);
+    pushHit("BLE", detail, s_blePeak);
   }
   scanner->clearResults();
 }
 
 void scanWifi() {
+  s_wifiCount = 0;
+  s_wifiPeak = -127;
   // Explicitly request passive scans: do not send probe requests.
   const int count = WiFi.scanNetworks(false, true, true, 120, 0);
   if (count < 0) return;
+  s_wifiCount = static_cast<uint8_t>(min(count, 255));
   for (int i = 0; i < count && i < 32; ++i) {
-    const String ssid = WiFi.SSID(i);
-    const uint8_t* bssid = WiFi.BSSID(i);
-    bool matched = false;
-    for (const Sig& sig : kSsid) {
-      if (ssid.length() && ssid.indexOf(sig.needle) >= 0) {
-        pushHit(sig.label, "SSID pattern", static_cast<int8_t>(WiFi.RSSI(i)));
-        addScore(3);
-        matched = true;
-        break;
-      }
-    }
-    if (!matched && ssid.length()) {
-      for (uint8_t k = 0; k < s_extSsidN; ++k) {
-        if (ssid.indexOf(s_extSsid[k].needle) >= 0) {
-          pushHit(s_extSsid[k].label, "SSID extension", static_cast<int8_t>(WiFi.RSSI(i)));
-          addScore(3);
-          matched = true;
-          break;
-        }
-      }
-    }
-    if (!matched && bssid) {
-      for (const Oui& oui : kOui) {
-        if (memcmp(bssid, oui.b, sizeof(oui.b)) == 0) {
-          char prefix[7];
-          snprintf(prefix, sizeof(prefix), "%02X%02X%02X", bssid[0], bssid[1], bssid[2]);
-          pushHit(oui.label, prefix, static_cast<int8_t>(WiFi.RSSI(i)));
-          addScore(1);
-          matched = true;
-          break;
-        }
-      }
-      if (!matched) {
-        for (uint8_t k = 0; k < s_extOuiN; ++k) {
-          if (memcmp(bssid, s_extOui[k].b, sizeof(s_extOui[k].b)) == 0) {
-            char prefix[7];
-            snprintf(prefix, sizeof(prefix), "%02X%02X%02X", bssid[0], bssid[1], bssid[2]);
-            pushHit(s_extOui[k].label, prefix, static_cast<int8_t>(WiFi.RSSI(i)));
-            addScore(1);
-            break;
-          }
-        }
-      }
-    }
+    const int rssi = WiFi.RSSI(i);
+    if (rssi > s_wifiPeak) s_wifiPeak = static_cast<int8_t>(rssi);
+  }
+  if (s_wifiCount) {
+    char detail[20];
+    snprintf(detail, sizeof(detail), "%u AP, peak %d", s_wifiCount, s_wifiPeak);
+    pushHit("Wi-Fi", detail, s_wifiPeak);
   }
   WiFi.scanDelete();
 }
 
+void updateActivityScore() {
+  if (s_baselineSamples < 5) {
+    const float n = static_cast<float>(s_baselineSamples + 1);
+    s_wifiFloor += (static_cast<float>(s_wifiCount) - s_wifiFloor) / n;
+    s_bleFloor += (static_cast<float>(s_bleCount) - s_bleFloor) / n;
+    s_nrfFloor += (static_cast<float>(s_nrfCarrierCh) - s_nrfFloor) / n;
+    ++s_baselineSamples;
+    s_score = 0;
+    s_sgElevated = 0;
+    return;
+  }
+
+  const int wifiExcess = max(0, static_cast<int>(s_wifiCount) - static_cast<int>(s_wifiFloor) - 3);
+  const int bleExcess = max(0, static_cast<int>(s_bleCount) - static_cast<int>(s_bleFloor) - 5);
+  const int nrfExcess = max(0, static_cast<int>(s_nrfCarrierCh) - static_cast<int>(s_nrfFloor) - 2);
+  const int score = min(3, (wifiExcess + 2) / 3) +
+                    min(3, (bleExcess + 3) / 4) +
+                    min(2, static_cast<int>(s_sgElevated)) +
+                    min(2, nrfExcess);
+  s_score = static_cast<uint8_t>(min(10, score));
+
+  // Slowly follow normal activity so a short burst stands out without letting
+  // one anomalous sample immediately redefine the local baseline.
+  constexpr float kFloorAlpha = 0.05f;
+  s_wifiFloor += (static_cast<float>(s_wifiCount) - s_wifiFloor) * kFloorAlpha;
+  s_bleFloor += (static_cast<float>(s_bleCount) - s_bleFloor) * kFloorAlpha;
+  s_nrfFloor += (static_cast<float>(s_nrfCarrierCh) - s_nrfFloor) * kFloorAlpha;
+  s_sgElevated = 0;
+}
+
 #if PATROL_WIDE
 void scanPatrolSubGHz() {
+  s_sgElevated = 0;
   for (uint8_t i = 0; i < ARRAY_SIZE(kPatrolSgHz); ++i) {
     ELECHOUSE_cc1101.setMHZ(kPatrolSgHz[i] / 1000000.0f);
     ELECHOUSE_cc1101.SetRx();
@@ -301,8 +203,8 @@ void scanPatrolSubGHz() {
       snprintf(detail, sizeof(detail), "%lu.%02lu MHz",
           static_cast<unsigned long>(kPatrolSgHz[i] / 1000000UL),
           static_cast<unsigned long>((kPatrolSgHz[i] / 10000UL) % 100UL));
+      ++s_sgElevated;
       pushHit("Sub-GHz", detail, static_cast<int8_t>(rssi));
-      addScore(1);
     }
   }
   ELECHOUSE_cc1101.setSidle();
@@ -317,12 +219,12 @@ void scanPatrol24GHz() {
     if (s_patrolNrf.testCarrier()) ++carriers;
     s_patrolNrf.stopListening();
   }
-  if (carriers * 100 / ARRAY_SIZE(kPatrol24Channels) >= PATROL_24_PCT) {
-    char detail[12];
-    snprintf(detail, sizeof(detail), "%u/%u ch", carriers,
+  s_nrfCarrierCh = carriers;
+  if (carriers) {
+    char detail[20];
+    snprintf(detail, sizeof(detail), "%u/%u carrier", carriers,
         static_cast<unsigned>(ARRAY_SIZE(kPatrol24Channels)));
-    pushHit("2.4 GHz", detail, -60);
-    addScore(1);
+    pushHit("2.4 GHz", detail, -127);
   }
 }
 #endif
@@ -331,7 +233,6 @@ void updateAlert() {
   const bool wasAlert = s_alert;
   s_alert = s_score >= s_threshold;
   if (s_alert) {
-    s_alertEnd = millis() + 5000;
     if (millis() - s_blink >= 125) {
       s_blink = millis();
       const bool on = ((millis() / 125) & 1u) != 0;
@@ -348,7 +249,7 @@ void updateAlert() {
     digitalWrite(PATROL_LED_PIN, LOW);
 #endif
     setBrightness(settings().brightness);
-    if (millis() > s_alertEnd && s_logN) s_logN = 0;
+    if (s_logN && static_cast<uint32_t>(millis() - s_lastObservationMs) > 5000u) s_logN = 0;
   }
   if (wasAlert != s_alert) drawHeader();
 }
@@ -369,16 +270,22 @@ void setup() {
   }
   s_score = 0;
   s_logN = 0;
+  s_baselineSamples = 0;
+  s_wifiFloor = s_bleFloor = s_nrfFloor = 0.0f;
+  s_wifiCount = s_bleCount = s_sgElevated = s_nrfCarrierCh = 0;
+  s_wifiPeak = s_blePeak = -127;
+#if PATROL_WIDE
+  for (int16_t& floor : s_sgFloor) floor = -95;
+  s_wideCycle = 0;
+#endif
   s_alert = false;
-  s_alertEnd = 0;
+  s_lastObservationMs = 0;
 
   WifiScan::pauseBackgroundWifiScan();
   pauseBackgroundRadioTasks();
   WiFi.mode(WIFI_STA);
   WiFi.disconnect(false, false);
   s_bleReady = ensureBleStackReady();
-  loadSsidExtensions();
-  loadOuiExtensions();
 #if PATROL_WIDE
   reclaimSharedSpiBus();
   pinMode(CC1101_CS, OUTPUT);
@@ -436,7 +343,7 @@ void loop() {
   if ((s_wideCycle & 1u) != 0 && s_nrfReady) scanPatrol24GHz();
   ++s_wideCycle;
 #endif
-  if (s_score) --s_score;
+  updateActivityScore();
   updateAlert();
   drawBody();
   delay(10);
