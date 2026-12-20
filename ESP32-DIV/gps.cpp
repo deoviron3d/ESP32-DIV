@@ -13,7 +13,10 @@
 #include <WiFiClientSecure.h>
 #include "mbedtls/base64.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "driver/gpio.h"
+#include "esp_heap_caps.h"
 
 #include "BleCompat.h"
 
@@ -36,6 +39,55 @@
 #endif
 
 static HardwareSerial gpsSerial(GPS_UART_NUM);
+static SemaphoreHandle_t s_gpsUartMutex = nullptr;
+static bool s_gpsUartActive = false;
+
+static bool gpsUartTake(TickType_t wait = pdMS_TO_TICKS(250)) {
+  if (!s_gpsUartMutex) s_gpsUartMutex = xSemaphoreCreateRecursiveMutex();
+  return s_gpsUartMutex &&
+         xSemaphoreTakeRecursive(s_gpsUartMutex, wait) == pdTRUE;
+}
+
+static void gpsUartGive() {
+  if (s_gpsUartMutex) xSemaphoreGiveRecursive(s_gpsUartMutex);
+}
+
+// Adapted from K-Spade/ESP32-DIV (MIT; 725701c916555f63a41e838736cb9d62d7e6f420).
+// On MK Signal / DIV V2.1, GPS UART RX and PN532 chip-select share GPIO5.
+// Reset the pin mux when GPS takes the UART back after an NFC session.
+static bool gpsBeginUart() {
+  if (!gpsUartTake(pdMS_TO_TICKS(1000))) return false;
+  if (!s_gpsUartActive) {
+    const uint32_t freeHeap = ESP.getFreeHeap();
+    const uint32_t largestBlock =
+        heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
+    if (freeHeap < 6000u || largestBlock < 2048u) {
+      Serial.printf("[gps] UART start refused: low heap=%u largest=%u\n",
+                    (unsigned)freeHeap, (unsigned)largestBlock);
+      gpsUartGive();
+      return false;
+    }
+    gpsSerial.end();
+    gpio_reset_pin(static_cast<gpio_num_t>(GPS_UART_RX));
+    pinMode(GPS_UART_RX, INPUT_PULLUP);
+    delay(2);
+    gpsSerial.setRxBufferSize(1024);
+    gpsSerial.begin(GPS_UART_BAUD, SERIAL_8N1, GPS_UART_RX, GPS_UART_TX);
+    s_gpsUartActive = true;
+  }
+  gpsUartGive();
+  return true;
+}
+
+static void gpsEndUart() {
+  if (!gpsUartTake(pdMS_TO_TICKS(1000))) return;
+  if (s_gpsUartActive) {
+    gpsSerial.end();
+    s_gpsUartActive = false;
+  }
+  gpsUartGive();
+}
+
 static TFT_eSprite gScanPanel(&tft);
 static bool gScanPanelReady = false;
 static int gScanPanelAllocW = 0;
@@ -583,6 +635,11 @@ int countInSolutionTotal() {
 }
 
 void feedSerial() {
+  if (!gpsUartTake(pdMS_TO_TICKS(20))) return;
+  if (!s_gpsUartActive) {
+    gpsUartGive();
+    return;
+  }
   while (gpsSerial.available()) {
     char c = (char)gpsSerial.read();
     if (c == '\n') {
@@ -602,6 +659,7 @@ void feedSerial() {
       lineLen = 0;
     }
   }
+  gpsUartGive();
 }
 
 template<typename Gfx>
@@ -1266,8 +1324,12 @@ void session() {
   navAltM = NAN;
   rmcNavValid = false;
 
-  gpsSerial.end();
-  gpsSerial.begin(GPS_UART_BAUD, SERIAL_8N1, GPS_UART_RX, GPS_UART_TX);
+  gpsEndUart();
+  if (!gpsBeginUart()) {
+    Serial.println(F("[gps] Satellite Scanner start cancelled: UART unavailable"));
+    drainButtons();
+    return;
+  }
 
   const int panelH = tft.height() - kGfxTop;
   (void)ensureScanPanelSprite(tft.width(), panelH);
@@ -1300,7 +1362,7 @@ void session() {
   // Do not delete gScanPanel here — releasing ~140 KiB fragments heap and often
   // prevents createSprite() from succeeding when re-entering this screen.
 
-  gpsSerial.end();
+  gpsEndUart();
   drainButtons();
 }
 
@@ -3229,8 +3291,13 @@ static void wardBgTask(void* /*param*/) {
   navAltM = NAN;
   rmcNavValid = false;
 
-  gpsSerial.end();
-  gpsSerial.begin(GPS_UART_BAUD, SERIAL_8N1, GPS_UART_RX, GPS_UART_TX);
+  gpsEndUart();
+  if (!gpsBeginUart()) {
+    s_bgPath[0] = '\0';
+    s_bgTask = nullptr;
+    vTaskDelete(nullptr);
+    return;
+  }
   WiFi.mode(WIFI_STA);
   WiFi.disconnect();
   delay(80);
@@ -3242,7 +3309,7 @@ static void wardBgTask(void* /*param*/) {
   File logf = SD.open(path, FILE_WRITE);
   if (!logf) {
     s_bgPath[0] = '\0';
-    gpsSerial.end();
+    gpsEndUart();
     s_bgTask = nullptr;
     vTaskDelete(nullptr);
     return;
@@ -3276,7 +3343,7 @@ static void wardBgTask(void* /*param*/) {
   logf.close();
   WiFi.scanDelete();
   WiFi.disconnect();
-  gpsSerial.end();
+  gpsEndUart();
   s_bgPath[0] = '\0';
   s_bgTask = nullptr;
   vTaskDelete(nullptr);
@@ -3443,8 +3510,15 @@ void session() {
     lastGsvMs = 0;
     lastNavMs = 0;
 
-    gpsSerial.end();
-    gpsSerial.begin(GPS_UART_BAUD, SERIAL_8N1, GPS_UART_RX, GPS_UART_TX);
+    gpsEndUart();
+    if (!gpsBeginUart()) {
+      if (wardWaitStartupFailureDismiss(
+              "Wardriver", "GPS UART unavailable (low memory). Close other radio tools and retry.")) {
+        s_wardRetrySession = true;
+      }
+      s_wardFgSessionForStatusBar = false;
+      return;
+    }
     WiFi.mode(WIFI_STA);
     WiFi.disconnect();
     delay(80);
@@ -3455,7 +3529,7 @@ void session() {
       if (wardWaitStartupFailureDismiss("Wardriver", "Could not create log file on SD.")) {
         s_wardRetrySession = true;
       }
-      gpsSerial.end();
+      gpsEndUart();
       return;
     }
     fgFile = true;
@@ -3467,7 +3541,7 @@ void session() {
         s_wardRetrySession = true;
       }
       logf.close();
-      gpsSerial.end();
+      gpsEndUart();
       return;
     }
     wardLogPushf("CSV %s", path);
@@ -3741,7 +3815,7 @@ void session() {
               logf.close();
               fgFile = false;
               WiFi.scanDelete();
-              gpsSerial.end();
+              gpsEndUart();
               wardStartBackground();
               s_wardFgSessionForStatusBar = false;
               drawStatusBar(readBatteryVoltage(), true);
@@ -3817,7 +3891,7 @@ void session() {
     logf.close();
     WiFi.scanDelete();
     WiFi.disconnect();
-    gpsSerial.end();
+    gpsEndUart();
   }
 
   feature_exit_requested = false;
