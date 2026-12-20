@@ -425,7 +425,7 @@ export function toolPreviewModel(name) {
     spectrum: 'CHANNEL ANALYZER', 'ble-list': 'BLE SCANNER',
     'wifi-list': 'WI-FI SCANNER', 'radio-list': 'RADIO SCANNER',
     'station-list': 'WI-FI STATION TRACKER', 'hash-export': 'CAPTURE EXPORT',
-    ghost: 'PASSIVE WI-FI MONITOR', patrol: 'WI-FI / BLE SIGNATURE MONITOR',
+    ghost: 'PASSIVE WI-FI MONITOR', patrol: 'PASSIVE RF ACTIVITY MONITOR',
     hvac: 'IR HVAC CONTROLLER', sensor: 'SUB-GHZ SENSOR DECODER',
     action: 'TOOL CONTROL',
   };
@@ -502,13 +502,14 @@ function renderToolSimulation(panel) {
     }
     case 'patrol': {
       const threshold = 4 + (state.previewSelection % 4);
-      const score = Math.min(10, step * 3);
-      const hits = ['Fleet-router pattern', 'Vehicle-radio pattern', 'Camera-beacon pattern'];
-      section('SIGNATURE MATCH MONITOR · DEMO');
-      sample('Local score', `${score} / threshold ${threshold}`);
-      sample('State', score >= threshold && step ? (state.previewDetail ? 'alert muted' : 'sample alert') : 'quiet');
-      sample('Recent match', step ? `${hits[(step - 1) % hits.length]} · fabricated` : 'none');
-      panel.append(row('Data source', 'fabricated samples only'), row('Wi-Fi scan', 'no browser radio access'), row('BLE scan', 'no browser radio access'));
+      const score = [0, 1, 3, 6][step];
+      section('PASSIVE RF ACTIVITY · DEMO');
+      sample('Activity level', `${score} / threshold ${threshold}`);
+      sample('State', score >= threshold ? (state.previewDetail ? 'alert muted' : 'sample alert') : 'baseline / low');
+      sample('Wi-Fi observations', `${[0, 2, 5, 9][step]} APs · peak ${['N/A', '−78', '−63', '−46'][step]} dBm`);
+      sample('BLE advertisements', `${[0, 3, 7, 14][step]} · peak ${['N/A', '−81', '−66', '−49'][step]} dBm`);
+      sample('Wideband samples', `${[0, 1, 2, 5][step]} elevated readings · fabricated`);
+      panel.append(row('Data source', 'fabricated samples only'), row('Identifiers retained', 'none'), row('Browser radio access', 'not available'));
       action('Run local sample cycle', () => { state.previewStep = (step + 1) % 4; refresh(); });
       action('Raise threshold', () => { state.previewSelection = (state.previewSelection + 1) % 4; refresh(); });
       action(state.previewDetail ? 'Unmute sample alert' : 'Mute sample alert', () => { state.previewDetail = !state.previewDetail; refresh(); });
