@@ -1,6 +1,7 @@
 #include "config.h"
 #include "Patrol.h"
 #include <Preferences.h>
+#include <ctype.h>
 #include <string.h>
 
 #ifndef FEATURE_TEXT
@@ -19,26 +20,51 @@ void resumeBackgroundWifiScan();
 namespace {
 struct Sig { const char* label; const char* needle; };
 const Sig kSsid[] = {
-  {"Flock ALPR", "Flock"}, {"Flock ALPR", "FLOCK"},
-  {"Axon", "Axon"}, {"Axon", "AXON"},
-  {"WatchGuard", "WatchGuard"}, {"Cradlepoint", "Cradlepoint"},
-  {"Sierra", "Sierra Wireless"}, {"AirLink", "AirLink"},
-  {"Motorola", "Motorola"}, {"Motorola", "APX"},
-  {"L3Harris", "L3Harris"}, {"MDT", "MDT"}, {"MDT", "-MDT"},
-  {"Toughbook", "Toughbook"}, {"Getac", "Getac"},
+  // ALPR, cameras, in-car video, fleet routers/radios, and MDT hardware.
+  {"Flock", "Flock"}, {"Flock", "FLOCK"}, {"Flock", "FlockOS"}, {"Flock", "flock-safety"},
+  {"Elight", "Elight"}, {"Jenoptik", "Jenoptik"}, {"Redflex", "Redflex"},
+  {"Sensys", "Sensys"}, {"Vitronic", "Vitronic"}, {"Kapsch", "Kapsch"},
+  {"Conduent", "Conduent"}, {"TransCore", "TransCore"}, {"Neology", "Neology"},
+  {"Vigilant", "Vigilant"}, {"Genetec", "Genetec"},
+  {"Axon", "Axon"}, {"Axon", "AXON"}, {"Axon", "Evidence"},
+  {"WatchGuard", "WatchGuard"}, {"WatchGuard", "WGVideo"},
+  {"DigitalAlly", "DigitalAlly"}, {"DigitalAlly", "Digital Ally"},
+  {"Reveal", "Reveal"}, {"Utility", "Utility Inc"}, {"Wolfcom", "Wolfcom"},
+  {"Cradlepoint", "Cradlepoint"}, {"Cradlepoint", "CBA8"},
+  {"Sierra", "Sierra Wireless"}, {"Sierra", "AirLink"},
+  {"Digi", "Digi"}, {"CalAmp", "CalAmp"}, {"CalAmp", "LMDirect"},
+  {"Motorola", "Motorola"}, {"Motorola", "APX"}, {"Motorola", "MOTOROLA"},
+  {"L3Harris", "L3Harris"}, {"L3Harris", "Harris"},
+  {"MDT", "MDT"}, {"MDT", "-MDT"}, {"Toughbook", "Toughbook"},
+  {"Getac", "Getac"}, {"Panasonic", "Panasonic"}, {"Dell", "Latitude"},
 };
 const Sig kBle[] = {
   {"Flock", "Flock"}, {"Flock X3", "X3"}, {"Flock Raven", "Raven"},
-  {"Axon cam", "Axon"}, {"Axon cam", "AB3"}, {"Axon cam", "Body"},
+  {"Flock", "FLOCK"}, {"Flock", "FlockOS"},
+  {"Axon cam", "Axon"}, {"Axon cam", "AXON"}, {"Axon cam", "AB3"},
+  {"Axon cam", "Body"}, {"Axon cam", "AxonBody"},
+  {"WatchGuard", "WatchGuard"}, {"DigitalAlly", "DigitalAlly"},
+  {"Reveal", "Reveal"}, {"Wolfcom", "Wolfcom"},
   {"Motorola", "Motorola"}, {"Motorola", "APX"},
+  {"Getac", "Getac"}, {"Toughbook", "Toughbook"},
 };
 struct Oui { const char* label; uint8_t b[3]; };
+// Vendor-prefix entries are heuristic clues, not verified device identities.
 const Oui kOui[] = {
-  {"Flock OUI", {0xEC, 0x1B, 0xBD}}, {"Axon OUI", {0x00, 0x25, 0xDF}},
-  {"Sierra OUI", {0x00, 0x14, 0x3E}}, {"Cradlepoint OUI", {0x00, 0x30, 0x44}},
-  {"Motorola OUI", {0x00, 0x0C, 0xE5}}, {"Getac OUI", {0x00, 0x0B, 0x6B}},
-  {"Panasonic OUI", {0x00, 0x80, 0xF0}},
+  {"Axon OUI", {0x00, 0x25, 0xDF}}, {"Sierra OUI", {0x00, 0x14, 0x3E}},
+  {"Sierra OUI", {0x00, 0xA0, 0xF8}}, {"Cradlepoint OUI", {0x00, 0x30, 0x44}},
+  {"Cradlepoint OUI", {0x00, 0x1C, 0x7F}}, {"Motorola OUI", {0x00, 0x0C, 0xE5}},
+  {"Motorola OUI", {0x00, 0x15, 0x70}}, {"Getac OUI", {0x00, 0x0B, 0x6B}},
+  {"Panasonic OUI", {0x00, 0x80, 0xF0}}, {"Digi OUI", {0x00, 0x40, 0x9D}},
+  {"CalAmp OUI", {0x00, 0x0A, 0xF5}}, {"L3Harris OUI", {0x00, 0x1D, 0x6F}},
+  {"Flock OUI", {0xEC, 0x1B, 0xBD}}, {"Flock OUI", {0x38, 0x8B, 0x59}},
 };
+constexpr uint8_t kExtMax = 24;
+struct ExtText { char label[18]; char needle[24]; };
+struct ExtOui { char label[18]; uint8_t b[3]; };
+ExtText s_extSsid[kExtMax]{};
+ExtOui s_extOui[kExtMax]{};
+uint8_t s_extSsidN = 0, s_extOuiN = 0;
 struct Hit { char label[18]; char detail[20]; int8_t rssi; };
 Hit s_log[5]{};
 uint8_t s_logN = 0;
@@ -70,6 +96,58 @@ const uint8_t kPatrol24Channels[] = {2, 12, 22, 32, 42, 52, 62, 72, 82};
 #endif
 Preferences s_preferences;
 bool s_preferencesOpen = false;
+
+void loadSsidExtensions() {
+  s_extSsidN = 0;
+  if (!isSDCardAvailable()) return;
+  File file = SD.open("/patrol/ssid.txt", FILE_READ);
+  if (!file) return;
+  while (file.available() && s_extSsidN < kExtMax) {
+    String line = file.readStringUntil('\n');
+    line.trim();
+    if (!line.length() || line[0] == '#') continue;
+    const int separator = line.indexOf('|');
+    if (separator <= 0) continue;
+    String label = line.substring(0, separator);
+    String needle = line.substring(separator + 1);
+    label.trim(); needle.trim();
+    if (!label.length() || !needle.length()) continue;
+    ExtText& entry = s_extSsid[s_extSsidN++];
+    snprintf(entry.label, sizeof(entry.label), "%s", label.c_str());
+    snprintf(entry.needle, sizeof(entry.needle), "%s", needle.c_str());
+  }
+  file.close();
+}
+
+void loadOuiExtensions() {
+  s_extOuiN = 0;
+  if (!isSDCardAvailable()) return;
+  File file = SD.open("/patrol/oui.txt", FILE_READ);
+  if (!file) return;
+  while (file.available() && s_extOuiN < kExtMax) {
+    String line = file.readStringUntil('\n');
+    line.trim();
+    if (!line.length() || line[0] == '#') continue;
+    const int separator = line.indexOf('|');
+    if (separator <= 0) continue;
+    String label = line.substring(0, separator);
+    String hex = line.substring(separator + 1);
+    label.trim(); hex.trim();
+    if (!label.length() || hex.length() != 6) continue;
+    bool valid = true;
+    for (uint8_t i = 0; i < 6; ++i) {
+      if (!isxdigit(static_cast<unsigned char>(hex[i]))) { valid = false; break; }
+    }
+    if (!valid) continue;
+    ExtOui& entry = s_extOui[s_extOuiN++];
+    snprintf(entry.label, sizeof(entry.label), "%s", label.c_str());
+    for (uint8_t i = 0; i < 3; ++i) {
+      char byteText[3] = {hex[2 * i], hex[2 * i + 1], '\0'};
+      entry.b[i] = static_cast<uint8_t>(strtoul(byteText, nullptr, 16));
+    }
+  }
+  file.close();
+}
 
 void addScore(uint8_t amount) {
   s_score = static_cast<uint8_t>(min(10, static_cast<int>(s_score) + amount));
@@ -170,6 +248,16 @@ void scanWifi() {
         break;
       }
     }
+    if (!matched && ssid.length()) {
+      for (uint8_t k = 0; k < s_extSsidN; ++k) {
+        if (ssid.indexOf(s_extSsid[k].needle) >= 0) {
+          pushHit(s_extSsid[k].label, "SSID extension", static_cast<int8_t>(WiFi.RSSI(i)));
+          addScore(3);
+          matched = true;
+          break;
+        }
+      }
+    }
     if (!matched && bssid) {
       for (const Oui& oui : kOui) {
         if (memcmp(bssid, oui.b, sizeof(oui.b)) == 0) {
@@ -177,7 +265,19 @@ void scanWifi() {
           snprintf(prefix, sizeof(prefix), "%02X%02X%02X", bssid[0], bssid[1], bssid[2]);
           pushHit(oui.label, prefix, static_cast<int8_t>(WiFi.RSSI(i)));
           addScore(1);
+          matched = true;
           break;
+        }
+      }
+      if (!matched) {
+        for (uint8_t k = 0; k < s_extOuiN; ++k) {
+          if (memcmp(bssid, s_extOui[k].b, sizeof(s_extOui[k].b)) == 0) {
+            char prefix[7];
+            snprintf(prefix, sizeof(prefix), "%02X%02X%02X", bssid[0], bssid[1], bssid[2]);
+            pushHit(s_extOui[k].label, prefix, static_cast<int8_t>(WiFi.RSSI(i)));
+            addScore(1);
+            break;
+          }
         }
       }
     }
@@ -277,6 +377,8 @@ void setup() {
   WiFi.mode(WIFI_STA);
   WiFi.disconnect(false, false);
   s_bleReady = ensureBleStackReady();
+  loadSsidExtensions();
+  loadOuiExtensions();
 #if PATROL_WIDE
   reclaimSharedSpiBus();
   pinMode(CC1101_CS, OUTPUT);
