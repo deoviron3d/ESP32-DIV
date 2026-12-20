@@ -12,6 +12,7 @@
 #include "TwoFourGhz.h"
 #include "BleExtra.h"
 #include "WifiExtra.h"
+#include "Patrol.h"
 #include "IrExtra.h"
 #include "SettingsExtra.h"
 #include "Touchscreen.h"
@@ -83,7 +84,7 @@ const char *submenu_items[NUM_SUBMENU_ITEMS] = {
 // Bottom row: icon | Main Menu                 Next/Prev Page | icon
 static constexpr int WIFI_PAGE0_FEATURES = 8;
 static constexpr int WIFI_PAGE1_FEATURES = 7;
-static constexpr int WIFI_PAGE2_FEATURES = 2;
+static constexpr int WIFI_PAGE2_FEATURES = 3;
 static int wifi_submenu_page = 0;
 
 const char *wifi_page0_items[WIFI_PAGE0_FEATURES] = {
@@ -98,7 +99,8 @@ const char *wifi_page0_items[WIFI_PAGE0_FEATURES] = {
 
 const char *wifi_page2_items[WIFI_PAGE2_FEATURES] = {
     "Station Tracker",
-    "Hash Export"};
+    "Hash Export",
+    "Ghost Detector"};
 
 const char *wifi_page1_items[WIFI_PAGE1_FEATURES] = {
     "WPS Scanner",
@@ -207,12 +209,13 @@ static constexpr uint8_t OTHER_LAYER_IR   = 1;
 static constexpr uint8_t OTHER_LAYER_RFID = 2;
 static constexpr uint8_t OTHER_LAYER_GPS  = 3;
 
-const int other_NUM_SUBMENU_ITEMS = 4;
+const int other_NUM_SUBMENU_ITEMS = 5;
 static constexpr int OTHER_GRID_COLS = 2;
 const char *other_submenu_items[other_NUM_SUBMENU_ITEMS] = {
     "IR Remote",
     "RFID/NFC",
     "GPS",
+    "Patrol Scan",
     "Main Menu"};
 
 const int rfid_NUM_SUBMENU_ITEMS = 9;
@@ -292,7 +295,8 @@ const unsigned char *wifi_page0_icons[WIFI_PAGE0_FEATURES] = {
 
 const unsigned char *wifi_page2_icons[WIFI_PAGE2_FEATURES] = {
     bitmap_icon_follow,
-    bitmap_icon_key
+    bitmap_icon_key,
+    bitmap_icon_eye2
 };
 
 const unsigned char *wifi_page1_icons[WIFI_PAGE1_FEATURES] = {
@@ -392,6 +396,7 @@ const unsigned char *other_submenu_icons[other_NUM_SUBMENU_ITEMS] = {
     bitmap_icon_led,
     bitmap_icon_rfid_chip,
     bitmap_icon_satellite,
+    bitmap_icon_rss,
     bitmap_icon_go_back
 };
 
@@ -1783,6 +1788,10 @@ void handleWiFiSubmenuButtons() {
             runSimple(WifiExtra::hashExportSetup, WifiExtra::hashExportLoop, WifiExtra::hashExportExit, false);
             return;
         }
+        if (wifi_submenu_page == 2 && current_submenu_index == 2) {
+            runSimple(WifiExtra::ghostSetup, WifiExtra::ghostLoop, WifiExtra::ghostExit, false);
+            return;
+        }
         if (wifi_submenu_page == 1 && (current_submenu_index == 4 || current_submenu_index == 5)) {
             runWifiSurvey(current_submenu_index == 5);
             return;
@@ -2243,6 +2252,9 @@ void handleWiFiSubmenuButtons() {
                     return;
                 } else if (wifi_submenu_page == 2 && current_submenu_index == 1) {
                     runSimple(WifiExtra::hashExportSetup, WifiExtra::hashExportLoop, WifiExtra::hashExportExit, false);
+                    return;
+                } else if (wifi_submenu_page == 2 && current_submenu_index == 2) {
+                    runSimple(WifiExtra::ghostSetup, WifiExtra::ghostLoop, WifiExtra::ghostExit, false);
                     return;
                 } else if (wifi_submenu_page == 1 && (current_submenu_index == 4 || current_submenu_index == 5)) {
                     runWifiSurvey(current_submenu_index == 5);
@@ -3871,6 +3883,8 @@ void handleOtherSubmenuButtons() {
                 updateActiveSubmenu();
                 submenu_initialized = false;
                 displaySubmenu();
+            } else if (current_submenu_index == 3) {
+                runSimple(Patrol::setup, Patrol::loop, Patrol::exit, false);
             }
         } else if (other_layer == OTHER_LAYER_IR) {
             if (current_submenu_index == ir_NUM_SUBMENU_ITEMS - 1) {
@@ -4164,6 +4178,8 @@ void handleOtherSubmenuButtons() {
                 updateActiveSubmenu();
                 submenu_initialized = false;
                 displaySubmenu();
+            } else if (current_submenu_index == 3) {
+                runSimple(Patrol::setup, Patrol::loop, Patrol::exit, false);
             }
         } else if (other_layer == OTHER_LAYER_IR) {
             if (current_submenu_index == ir_NUM_SUBMENU_ITEMS - 1) {
